@@ -22,12 +22,23 @@ public final class WheelScreen extends Screen {
     private final boolean abilities;
     private int lastHover = -1;
     private int opened;
-    // slot -> entry: 0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW
-    private static final int[][] OFF = {{0, -84}, {104, -60}, {140, 0}, {104, 60}, {0, 84}, {-104, 60}, {-140, 0}, {-104, -60}};
+
+    /** type 0 Arsenal weapon/ability, 1 Marvel suit weapon, 2 suit ability (Marvel Legacy / Integrated Superheroes). */
+    private record Item(int type, int idx, SuitPowers.Power power, String label, int color) {
+    }
+
+    private final List<Item> items = new java.util.ArrayList<>();
 
     public WheelScreen(boolean abilities) {
         super(Component.literal(abilities ? "Ability Wheel" : "Weapon Wheel"));
         this.abilities = abilities;
+        if (abilities) {
+            for (int i = 0; i < 4; i++) items.add(new Item(0, i, null, Ability.of(i).label, Ability.of(i).color));
+        } else {
+            for (int i = 0; i < 4; i++) items.add(new Item(0, i, null, Weapon.of(i).label, Weapon.of(i).color));
+            for (int i = 0; i < 4; i++) items.add(new Item(1, i, null, MarvelArms.LABELS[i], MarvelArms.COLORS[i]));
+            for (var p : SuitPowers.list()) items.add(new Item(2, p.slot(), p, p.label(), 0xFFB347));
+        }
     }
 
     @Override
@@ -48,55 +59,44 @@ public final class WheelScreen extends Screen {
         }
     }
 
-    /** entry kind: 0 arsenal weapon/ability, 1 marvel; returns -1 if the slot is empty. */
-    private int entry(int slot) {
-        if (slot % 2 == 0) return slot / 2;           // 0,2,4,6 -> entries 0..3
-        if (abilities) return -1;
-        return slot == 7 ? 3 : (slot - 1) / 2;        // 1,3,5 -> marvel 0..2, 7 -> free hand
+    private int px(int i) {
+        double a = Math.toRadians(i * 360.0 / items.size() - 90.0);
+        return (int) Math.round(Math.cos(a) * (items.size() > 6 ? 170 : 140));
     }
 
-    private boolean isMarvel(int slot) {
-        return !abilities && slot % 2 == 1;
+    private int py(int i) {
+        double a = Math.toRadians(i * 360.0 / items.size() - 90.0);
+        return (int) Math.round(Math.sin(a) * (items.size() > 6 ? 100 : 84));
     }
 
     private int hover(double mx, double my) {
         double dx = mx - width / 2.0, dy = my - height / 2.0;
-        if (Math.sqrt(dx * dx + dy * dy) < 22) return -1;
+        if (Math.sqrt(dx * dx + dy * dy) < 22 || items.isEmpty()) return -1;
         double ang = Math.toDegrees(Math.atan2(dx, -dy));   // 0 = up, clockwise
-        int slot = (int) Math.round(((ang % 360) + 360) % 360 / 45.0) % 8;
-        return entry(slot) < 0 ? -1 : slot;
+        return (int) Math.round(((ang % 360) + 360) % 360 / (360.0 / items.size())) % items.size();
     }
 
-    private String label(int slot) {
-        int e = entry(slot);
-        if (isMarvel(slot)) return MarvelArms.LABELS[e];
-        return abilities ? Ability.of(e).label : Weapon.of(e).label;
-    }
-
-    private int color(int slot) {
-        int e = entry(slot);
-        if (isMarvel(slot)) return MarvelArms.COLORS[e];
-        return abilities ? Ability.of(e).color : Weapon.of(e).color;
-    }
-
-    private boolean current(int slot) {
-        int e = entry(slot);
-        if (isMarvel(slot)) {
+    private boolean current(int i) {
+        Item it = items.get(i);
+        if (it.type() == 1) {
             var p = Minecraft.getInstance().player;
-            return p != null && MarvelArms.isHolding(p, e);
+            return p != null && MarvelArms.isHolding(p, it.idx());
         }
-        return e == (abilities ? ClientState.ability : ClientState.weapon);
+        if (it.type() == 2) return false;
+        return it.idx() == (abilities ? ClientState.ability : ClientState.weapon);
     }
 
-    private void choose(int slot) {
-        int e = entry(slot);
-        if (e < 0) return;
-        if (isMarvel(slot)) {
-            PacketDistributor.sendToServer(new ActionPayload(4, e, 0, List.of()));
+    private void choose(int i) {
+        if (i < 0 || i >= items.size()) return;
+        Item it = items.get(i);
+        if (it.type() == 2) {
+            SuitPowers.use(it.power());
+        } else if (it.type() == 1) {
+            PacketDistributor.sendToServer(new ActionPayload(4, it.idx(), 0, List.of()));
         } else {
-            PacketDistributor.sendToServer(new ActionPayload(abilities ? 1 : 0, e, 0, List.of()));
-            if (abilities) ClientState.ability = e;
-            else ClientState.weapon = e;
+            PacketDistributor.sendToServer(new ActionPayload(abilities ? 1 : 0, it.idx(), 0, List.of()));
+            if (abilities) ClientState.ability = it.idx();
+            else ClientState.weapon = it.idx();
         }
         onClose();
     }
@@ -105,19 +105,19 @@ public final class WheelScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         g.fill(0, 0, width, height, 0x66000810);
         int cx = width / 2, cy = height / 2;
-        g.drawCenteredString(font, title, cx, cy - 118, 0xFF35E6FF);
-        if (!abilities) g.drawCenteredString(font, "Arsenal weapons N/E/S/W   |   Marvel suit weapons on the corners", cx, cy + 112, 0xFF8899AA);
+        g.drawCenteredString(font, title, cx, cy - 130, 0xFF35E6FF);
+        if (!abilities) g.drawCenteredString(font, "Arsenal weapons  |  Marvel suit weapons  |  Suit abilities (orange)", cx, cy + 126, 0xFF8899AA);
         int hv = hover(mx, my);
         lastHover = hv;
-        for (int i = 0; i < 8; i++) {
-            if (entry(i) < 0) continue;
-            int bx = cx + OFF[i][0], by = cy + OFF[i][1];
-            int c = 0xFF000000 | color(i);
+        for (int i = 0; i < items.size(); i++) {
+            Item it = items.get(i);
+            int bx = cx + px(i), by = cy + py(i);
+            int c = 0xFF000000 | it.color();
             boolean sel = i == hv, cur = current(i);
             g.fill(bx - 44, by - 16, bx + 44, by + 16, sel ? 0xDD103848 : 0xBB001018);
-            g.renderOutline(bx - 44, by - 16, 88, 32, sel ? c : (cur ? 0xFFFFFFFF : (0x88000000 | color(i))));
-            g.drawCenteredString(font, label(i), bx, by - 8, c);
-            g.drawCenteredString(font, (isMarvel(i) ? "Marvel " : "") + "[" + (i + 1) + "]", bx, by + 3, 0xFF8899AA);
+            g.renderOutline(bx - 44, by - 16, 88, 32, sel ? c : (cur ? 0xFFFFFFFF : (0x88000000 | it.color())));
+            g.drawCenteredString(font, it.label(), bx, by - 8, c);
+            g.drawCenteredString(font, (it.type() == 1 ? "Marvel " : "") + (i < 9 ? "[" + (i + 1) + "]" : ""), bx, by + 3, 0xFF8899AA);
         }
         g.fill(cx - 3, cy - 3, cx + 3, cy + 3, 0xFF35E6FF);
     }
@@ -134,9 +134,9 @@ public final class WheelScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        if (key >= 49 && key <= 56) {
+        if (key >= 49 && key <= 57) {
             int slot = key - 49;
-            if (entry(slot) >= 0) {
+            if (slot < items.size()) {
                 choose(slot);
                 return true;
             }
