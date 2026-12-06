@@ -111,7 +111,7 @@ public final class ServerLogic {
 
     static void handle(ServerPlayer sp, ActionPayload a) {
         State s = state(sp);
-        switch (a.type()) {
+        switch (a.kind()) {
             case 0 -> s.weapon = Math.floorMod(a.index(), 4);
             case 1 -> s.ability = Math.floorMod(a.index(), 4);
             case 2 -> fire(sp, s, a);
