@@ -71,7 +71,7 @@ public final class WheelScreen extends Screen {
 
     private int hover(double mx, double my) {
         double dx = mx - width / 2.0, dy = my - height / 2.0;
-        if (Math.sqrt(dx * dx + dy * dy) < 22 || items.isEmpty()) return -1;
+        if (Math.sqrt(dx * dx + dy * dy) < 40 || items.isEmpty()) return -1;
         double ang = Math.toDegrees(Math.atan2(dx, -dy));   // 0 = up, clockwise
         return (int) Math.round(((ang % 360) + 360) % 360 / (360.0 / items.size())) % items.size();
     }
@@ -101,25 +101,69 @@ public final class WheelScreen extends Screen {
         onClose();
     }
 
+    private static int a(int rgb, int al) {
+        return (al << 24) | (rgb & 0xFFFFFF);
+    }
+
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
-        g.fill(0, 0, width, height, 0x66000810);
+        g.fill(0, 0, width, height, 0x55000810);
         int cx = width / 2, cy = height / 2;
-        g.drawCenteredString(font, title, cx, cy - 130, 0xFF35E6FF);
-        if (!abilities) g.drawCenteredString(font, "Arsenal weapons  |  Marvel suit weapons  |  Suit abilities (orange)", cx, cy + 126, 0xFF8899AA);
+        int n = items.size();
         int hv = hover(mx, my);
         lastHover = hv;
-        for (int i = 0; i < items.size(); i++) {
+        float r0 = 70f, r1 = 124f;
+        float half = (float) Math.PI / n - 0.03f;
+        int cyan = 0x35E6FF;
+        HudGfx.begin(g);
+        HudGfx.arc(cx, cy, r0 - 10, 0f, (float) (Math.PI * 2), 1.0f, a(cyan, 90), a(cyan, 90));
+        HudGfx.arc(cx, cy, r1 + 10, 0f, (float) (Math.PI * 2), 1.0f, a(cyan, 60), a(cyan, 60));
+        for (int i = 0; i < n; i++) {
             Item it = items.get(i);
-            int bx = cx + px(i), by = cy + py(i);
-            int c = 0xFF000000 | it.color();
+            float th = (float) (i * Math.PI * 2 / n - Math.PI / 2);
             boolean sel = i == hv, cur = current(i);
-            g.fill(bx - 44, by - 16, bx + 44, by + 16, sel ? 0xDD103848 : 0xBB001018);
-            g.renderOutline(bx - 44, by - 16, 88, 32, sel ? c : (cur ? 0xFFFFFFFF : (0x88000000 | it.color())));
-            g.drawCenteredString(font, it.label(), bx, by - 8, c);
-            g.drawCenteredString(font, (it.type() == 1 ? "Marvel " : "") + (i < 9 ? "[" + (i + 1) + "]" : ""), bx, by + 3, 0xFF8899AA);
+            int col = it.color();
+            HudGfx.sector(cx, cy, r0, r1, th - half, th + half, a(col, sel ? 170 : 44), a(col, sel ? 90 : 14));
+            int edge = a(sel ? 0xFFFFFF : col, sel ? 255 : 150);
+            HudGfx.arc(cx, cy, r1, th - half, th + half, sel ? 2.0f : 1.2f, edge, edge);
+            HudGfx.arc(cx, cy, r0, th - half, th + half, 1.0f, a(col, sel ? 230 : 100), a(col, sel ? 230 : 100));
+            float ax = (float) Math.cos(th - half), ay = (float) Math.sin(th - half);
+            HudGfx.line(cx + ax * r0, cy + ay * r0, cx + ax * r1, cy + ay * r1, 1.0f, a(col, 110));
+            ax = (float) Math.cos(th + half);
+            ay = (float) Math.sin(th + half);
+            HudGfx.line(cx + ax * r0, cy + ay * r0, cx + ax * r1, cy + ay * r1, 1.0f, a(col, 110));
+            if (cur) {
+                float tx = cx + (float) Math.cos(th) * (r1 + 10);
+                float ty = cy + (float) Math.sin(th) * (r1 + 10);
+                HudGfx.line(tx - 3, ty, tx + 3, ty, 2.0f, a(0xFFFFFF, 255));
+            }
         }
-        g.fill(cx - 3, cy - 3, cx + 3, cy + 3, 0xFF35E6FF);
+        HudGfx.end();
+        for (int i = 0; i < n; i++) {
+            Item it = items.get(i);
+            float th = (float) (i * Math.PI * 2 / n - Math.PI / 2);
+            boolean sel = i == hv;
+            int col = 0xFF000000 | it.color();
+            if (i < 9) {
+                WheelFont.center(g, font, String.valueOf(i + 1), cx + Math.round((float) Math.cos(th) * (r0 + r1) / 2),
+                        cy + Math.round((float) Math.sin(th) * (r0 + r1) / 2) - 4, sel ? 0xFFFFFFFF : col, true);
+            }
+            int lx = cx + Math.round((float) Math.cos(th) * (r1 + 22));
+            int ly = cy + Math.round((float) Math.sin(th) * (r1 + 22)) - 5;
+            String lab = (it.type() == 1 ? "Marvel " : "") + it.label();
+            int cos100 = Math.round((float) Math.cos(th) * 100);
+            int tc = sel ? 0xFFFFFFFF : col;
+            if (cos100 > 25) WheelFont.draw(g, font, lab, lx, ly, tc, sel);
+            else if (cos100 < -25) WheelFont.draw(g, font, lab, lx - WheelFont.w(font, lab, sel), ly, tc, sel);
+            else WheelFont.center(g, font, lab, lx, ly + (Math.sin(th) < 0 ? -4 : 6), tc, sel);
+        }
+        // centre read-out
+        WheelFont.center(g, font, title.getString().toUpperCase(), cx, cy - 12, 0xFF35E6FF, true);
+        String sub = hv >= 0 ? items.get(hv).label() : "release to close";
+        WheelFont.center(g, font, sub, cx, cy + 2, 0xFFFFFFFF, false);
+        if (!abilities) {
+            WheelFont.center(g, font, "Arsenal  |  Marvel suit  |  Suit abilities", cx, cy + (int) r1 + 44, 0xFF8899AA, false);
+        }
     }
 
     @Override
