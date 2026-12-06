@@ -116,6 +116,7 @@ public final class ServerLogic {
             case 1 -> s.ability = Math.floorMod(a.index(), 4);
             case 2 -> fire(sp, s, a);
             case 3 -> useAbility(sp, s);
+            case 4 -> MarvelArms.equip(sp, a.index());
             default -> {
             }
         }

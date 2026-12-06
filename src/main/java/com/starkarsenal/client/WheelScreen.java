@@ -1,8 +1,10 @@
 package com.starkarsenal.client;
 
 import com.starkarsenal.Ability;
+import com.starkarsenal.MarvelArms;
 import com.starkarsenal.Weapon;
 import com.starkarsenal.net.ActionPayload;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -10,9 +12,15 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 
-/** Four-slot radial menu: up, right, down, left. Move the mouse toward a slot and click (or press 1-4). */
+/**
+ * Eight-slot radial menu. Weapon wheel: Arsenal weapons on the four main directions,
+ * Marvel's own suit weapons between them. Ability wheel: the four abilities.
+ * Move the mouse toward a slot and click (or press 1-8).
+ */
 public final class WheelScreen extends Screen {
     private final boolean abilities;
+    // slot -> entry: 0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW
+    private static final int[][] OFF = {{0, -84}, {104, -60}, {140, 0}, {104, 60}, {0, 84}, {-104, 60}, {-140, 0}, {-104, -60}};
 
     public WheelScreen(boolean abilities) {
         super(Component.literal(abilities ? "Ability Wheel" : "Weapon Wheel"));
@@ -24,29 +32,56 @@ public final class WheelScreen extends Screen {
         return false;
     }
 
+    /** entry kind: 0 arsenal weapon/ability, 1 marvel; returns -1 if the slot is empty. */
+    private int entry(int slot) {
+        if (slot % 2 == 0) return slot / 2;           // 0,2,4,6 -> entries 0..3
+        if (abilities) return -1;
+        return slot == 7 ? 3 : (slot - 1) / 2;        // 1,3,5 -> marvel 0..2, 7 -> free hand
+    }
+
+    private boolean isMarvel(int slot) {
+        return !abilities && slot % 2 == 1;
+    }
+
     private int hover(double mx, double my) {
         double dx = mx - width / 2.0, dy = my - height / 2.0;
-        if (Math.sqrt(dx * dx + dy * dy) < 18) return -1;
-        if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 1 : 3;
-        return dy < 0 ? 0 : 2;
+        if (Math.sqrt(dx * dx + dy * dy) < 22) return -1;
+        double ang = Math.toDegrees(Math.atan2(dx, -dy));   // 0 = up, clockwise
+        int slot = (int) Math.round(((ang % 360) + 360) % 360 / 45.0) % 8;
+        return entry(slot) < 0 ? -1 : slot;
     }
 
-    private String label(int i) {
-        return abilities ? Ability.of(i).label : Weapon.of(i).label;
+    private String label(int slot) {
+        int e = entry(slot);
+        if (isMarvel(slot)) return MarvelArms.LABELS[e];
+        return abilities ? Ability.of(e).label : Weapon.of(e).label;
     }
 
-    private int color(int i) {
-        return abilities ? Ability.of(i).color : Weapon.of(i).color;
+    private int color(int slot) {
+        int e = entry(slot);
+        if (isMarvel(slot)) return MarvelArms.COLORS[e];
+        return abilities ? Ability.of(e).color : Weapon.of(e).color;
     }
 
-    private int current() {
-        return abilities ? ClientState.ability : ClientState.weapon;
+    private boolean current(int slot) {
+        int e = entry(slot);
+        if (isMarvel(slot)) {
+            var p = Minecraft.getInstance().player;
+            return p != null && MarvelArms.isHolding(p, e);
+        }
+        return e == (abilities ? ClientState.ability : ClientState.weapon);
     }
 
-    private void choose(int i) {
-        PacketDistributor.sendToServer(new ActionPayload(abilities ? 1 : 0, i, 0, List.of()));
-        if (abilities) ClientState.ability = i;
-        else ClientState.weapon = i;
+    private void choose(int slot) {
+        int e = entry(slot);
+        if (e < 0) return;
+        if (isMarvel(slot)) {
+            PacketDistributor.sendToServer(new ActionPayload(4, e, 0, List.of()));
+        } else {
+            PacketDistributor.sendToServer(new ActionPayload(abilities ? 1 : 0, e, 0, List.of()));
+            if (abilities) ClientState.ability = e;
+            else ClientState.weapon = e;
+        }
         onClose();
     }
 
@@ -54,17 +89,18 @@ public final class WheelScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         g.fill(0, 0, width, height, 0x66000810);
         int cx = width / 2, cy = height / 2;
-        g.drawCenteredString(font, title, cx, cy - 92, 0xFF35E6FF);
+        g.drawCenteredString(font, title, cx, cy - 118, 0xFF35E6FF);
+        if (!abilities) g.drawCenteredString(font, "Arsenal weapons N/E/S/W   |   Marvel suit weapons on the corners", cx, cy + 112, 0xFF8899AA);
         int hv = hover(mx, my);
-        int[][] off = {{0, -56}, {96, 0}, {0, 56}, {-96, 0}};
-        for (int i = 0; i < 4; i++) {
-            int bx = cx + off[i][0], by = cy + off[i][1];
+        for (int i = 0; i < 8; i++) {
+            if (entry(i) < 0) continue;
+            int bx = cx + OFF[i][0], by = cy + OFF[i][1];
             int c = 0xFF000000 | color(i);
-            boolean sel = i == hv, cur = i == current();
-            g.fill(bx - 46, by - 16, bx + 46, by + 16, sel ? 0xDD103848 : 0xBB001018);
-            g.renderOutline(bx - 46, by - 16, 92, 32, sel ? c : (cur ? 0xFFFFFFFF : (0x88000000 | color(i))));
+            boolean sel = i == hv, cur = current(i);
+            g.fill(bx - 44, by - 16, bx + 44, by + 16, sel ? 0xDD103848 : 0xBB001018);
+            g.renderOutline(bx - 44, by - 16, 88, 32, sel ? c : (cur ? 0xFFFFFFFF : (0x88000000 | color(i))));
             g.drawCenteredString(font, label(i), bx, by - 8, c);
-            g.drawCenteredString(font, "[" + (i + 1) + "]", bx, by + 3, 0xFF8899AA);
+            g.drawCenteredString(font, (isMarvel(i) ? "Marvel " : "") + "[" + (i + 1) + "]", bx, by + 3, 0xFF8899AA);
         }
         g.fill(cx - 3, cy - 3, cx + 3, cy + 3, 0xFF35E6FF);
     }
@@ -81,9 +117,12 @@ public final class WheelScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        if (key >= 49 && key <= 52) {
-            choose(key - 49);
-            return true;
+        if (key >= 49 && key <= 56) {
+            int slot = key - 49;
+            if (entry(slot) >= 0) {
+                choose(slot);
+                return true;
+            }
         }
         if (ClientEvents.WEAPON_WHEEL.matches(key, scan) || ClientEvents.ABILITY_WHEEL.matches(key, scan)) {
             onClose();
