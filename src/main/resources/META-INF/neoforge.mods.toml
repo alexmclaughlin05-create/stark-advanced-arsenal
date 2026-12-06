@@ -4,7 +4,7 @@ license = "All Rights Reserved"
 
 [[mods]]
 modId = "starkarsenal"
-version = "0.1.3"
+version = "0.1.4"
 displayName = "Stark Industries: Advanced Arsenal"
 description = '''
 Weapons and abilities for the Marvel mod's Iron Man suits: a weapon wheel, an ability wheel, homing missiles, repulsor weapons, a shield, overdrive, dash and hover lock.

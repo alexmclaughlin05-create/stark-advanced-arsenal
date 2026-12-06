@@ -4,6 +4,7 @@ import com.starkarsenal.Ability;
 import com.starkarsenal.MarvelArms;
 import com.starkarsenal.Weapon;
 import com.starkarsenal.net.ActionPayload;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -15,10 +16,12 @@ import java.util.List;
 /**
  * Eight-slot radial menu. Weapon wheel: Arsenal weapons on the four main directions,
  * Marvel's own suit weapons between them. Ability wheel: the four abilities.
- * Move the mouse toward a slot and click (or press 1-8).
+ * Hold the key, move the mouse toward a slot and release (or click, or press 1-8).
  */
 public final class WheelScreen extends Screen {
     private final boolean abilities;
+    private int lastHover = -1;
+    private int opened;
     // slot -> entry: 0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW
     private static final int[][] OFF = {{0, -84}, {104, -60}, {140, 0}, {104, 60}, {0, 84}, {-104, 60}, {-140, 0}, {-104, -60}};
 
@@ -30,6 +33,19 @@ public final class WheelScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    /** Hold-to-show: the wheel stays open only while its key is held; letting go picks the highlighted slot. */
+    @Override
+    public void tick() {
+        super.tick();
+        if (opened++ < 3) return;
+        var key = abilities ? ClientEvents.ABILITY_WHEEL : ClientEvents.WEAPON_WHEEL;
+        long win = Minecraft.getInstance().getWindow().getWindow();
+        if (!InputConstants.isKeyDown(win, key.getKey().getValue())) {
+            if (lastHover >= 0) choose(lastHover);
+            else onClose();
+        }
     }
 
     /** entry kind: 0 arsenal weapon/ability, 1 marvel; returns -1 if the slot is empty. */
@@ -92,6 +108,7 @@ public final class WheelScreen extends Screen {
         g.drawCenteredString(font, title, cx, cy - 118, 0xFF35E6FF);
         if (!abilities) g.drawCenteredString(font, "Arsenal weapons N/E/S/W   |   Marvel suit weapons on the corners", cx, cy + 112, 0xFF8899AA);
         int hv = hover(mx, my);
+        lastHover = hv;
         for (int i = 0; i < 8; i++) {
             if (entry(i) < 0) continue;
             int bx = cx + OFF[i][0], by = cy + OFF[i][1];

@@ -37,25 +37,28 @@ public final class ArsenalHud {
         float pulse = 0.6f + 0.4f * (float) Math.sin(ms * 0.006);
         if (ClientState.shield > 0) edgeGlow(g, w, h, 0x4A9BFF, (int) (70 * pulse));
         if (ClientState.overdrive > 0) edgeGlow(g, w, h, 0xFF6A3D, (int) (60 * pulse));
-        int x = w - 150, y = h - 78;
-        g.fill(x - 6, y - 6, w - 6, h - 30, 0x99001018);
-        g.renderOutline(x - 6, y - 6, 144, h - 30 - (y - 6), 0xAA35E6FF);
+        // with the scanner HUD (Universal Space Navigation) installed, its weapon panel shows these instead
+        if (!net.neoforged.fml.ModList.get().isLoaded("universalspacenav")) {
+            int x = w - 150, y = h - 78;
+            g.fill(x - 6, y - 6, w - 6, h - 30, 0x99001018);
+            g.renderOutline(x - 6, y - 6, 144, h - 30 - (y - 6), 0xAA35E6FF);
 
-        Weapon wp = Weapon.of(ClientState.weapon);
-        Ability ab = Ability.of(ClientState.ability);
-        row(g, f, x, y, "[R] " + wp.label, wp.color, ClientState.wcd[wp.ordinal()], ClientState.wcdMax[wp.ordinal()]);
-        row(g, f, x, y + 28, "[Y] " + ab.label, ab.color, ClientState.acd[ab.ordinal()], ClientState.acdMax[ab.ordinal()]);
+            Weapon wp = Weapon.of(ClientState.weapon);
+            Ability ab = Ability.of(ClientState.ability);
+            row(g, f, x, y, "[R] " + wp.label, wp.color, ClientState.wcd[wp.ordinal()], ClientState.wcdMax[wp.ordinal()]);
+            row(g, f, x, y + 28, "[Y] " + ab.label, ab.color, ClientState.acd[ab.ordinal()], ClientState.acdMax[ab.ordinal()]);
 
-        int sx = x;
-        if (ClientState.shield > 0) {
-            g.drawString(f, "SHIELD " + (ClientState.shield / 20) + "s", sx, y - 18, rgb(0x4A9BFF), false);
-            sx += 62;
+            int sx = x;
+            if (ClientState.shield > 0) {
+                g.drawString(f, "SHIELD " + (ClientState.shield / 20) + "s", sx, y - 18, rgb(0x4A9BFF), false);
+                sx += 62;
+            }
+            if (ClientState.overdrive > 0) {
+                g.drawString(f, "OVERDRIVE", sx, y - 18, rgb(0xFF6A3D), false);
+                sx += 60;
+            }
+            if (ClientState.hover) g.drawString(f, "HOVER", sx, y - 18, rgb(0x4AF0C8), false);
         }
-        if (ClientState.overdrive > 0) {
-            g.drawString(f, "OVERDRIVE", sx, y - 18, rgb(0xFF6A3D), false);
-            sx += 60;
-        }
-        if (ClientState.hover) g.drawString(f, "HOVER", sx, y - 18, rgb(0x4AF0C8), false);
 
         if (ClientState.locking) {
             int n = ClientState.locked.size();
