@@ -71,6 +71,8 @@ public final class ServerLogic {
             PayloadRegistrar r = e.registrar("1");
             r.playToClient(StatePayload.TYPE, StatePayload.CODEC, (payload, ctx) ->
                     ctx.enqueueWork(() -> com.starkarsenal.client.ClientState.apply(payload.data())));
+            r.playToClient(com.starkarsenal.net.FxPayload.TYPE, com.starkarsenal.net.FxPayload.CODEC, (payload, ctx) ->
+                    ctx.enqueueWork(() -> com.starkarsenal.client.ClientFx.add(payload)));
             r.playToServer(ActionPayload.TYPE, ActionPayload.CODEC, (payload, ctx) ->
                     ctx.enqueueWork(() -> {
                         if (ctx.player() instanceof ServerPlayer sp) handle(sp, payload);
@@ -104,8 +106,7 @@ public final class ServerLogic {
             }
             Suit.spend(sp, cost);
             e.setAmount(amount * 0.2f);
-            ((ServerLevel) sp.level()).sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                    sp.getX(), sp.getY() + 1, sp.getZ(), 12, 0.5, 0.7, 0.5, 0.1);
+            fx((ServerLevel) sp.level(), 1, 0x4AB4FF, sp.position().add(0, 0.2, 0), sp.position().add(0, 1.9, 0), 0f);
         }
     }
 
@@ -213,7 +214,7 @@ public final class ServerLogic {
                 sp.setDeltaMovement(look.scale(2.2).add(0, 0.15, 0));
                 sp.hurtMarked = true;
                 sp.fallDistance = 0;
-                ((ServerLevel) sp.level()).sendParticles(ParticleTypes.CLOUD, sp.getX(), sp.getY() + 0.5, sp.getZ(), 20, .3, .3, .3, .05);
+                fx((ServerLevel) sp.level(), 2, 0x7AF0FF, sp.position(), sp.position(), 3f);
                 sp.level().playSound(null, sp.blockPosition(), SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, SoundSource.PLAYERS, 1f, 1f);
             }
             case HOVER -> {
@@ -298,6 +299,11 @@ public final class ServerLogic {
         return end;
     }
 
+    static void fx(ServerLevel level, int type, int color, Vec3 a, Vec3 b, float f) {
+        PacketDistributor.sendToPlayersNear(level, null, a.x, a.y, a.z, 128.0,
+                new com.starkarsenal.net.FxPayload(type, color, a.x, a.y, a.z, b.x, b.y, b.z, f));
+    }
+
     static DustParticleOptions dust(int color, float size) {
         return new DustParticleOptions(
                 new org.joml.Vector3f(((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f, (color & 255) / 255f), size);
@@ -313,39 +319,14 @@ public final class ServerLogic {
         double len = d.length();
         if (len < 0.1) return;
         Vec3 dir = d.normalize();
-        double gap = heavy ? 0.3 : 0.55;
-        DustParticleOptions halo = dust(color, heavy ? 2.0f : 1.3f);
-        DustParticleOptions core = dust(0xFFFFFF, heavy ? 1.2f : 0.8f);
-        RandomSource r = level.getRandom();
-        for (double t = 0; t < len; t += gap) {
-            Vec3 p = start.add(dir.scale(t));
-            level.sendParticles(core, p.x, p.y, p.z, 1, 0, 0, 0, 0);
-            level.sendParticles(halo, p.x + (r.nextDouble() - .5) * .12, p.y + (r.nextDouble() - .5) * .12,
-                    p.z + (r.nextDouble() - .5) * .12, 1, 0, 0, 0, 0);
-            if (heavy && r.nextInt(5) == 0) level.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 1, .15, .15, .15, 0.02);
-        }
-        // muzzle flash
-        level.sendParticles(ParticleTypes.FLASH, start.x, start.y, start.z, 1, 0, 0, 0, 0);
-        level.sendParticles(halo, start.x, start.y, start.z, 10, .15, .15, .15, 0.02);
-        // impact burst
-        level.sendParticles(ParticleTypes.FLASH, end.x, end.y, end.z, 1, 0, 0, 0, 0);
-        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z, heavy ? 22 : 8, .3, .3, .3, 0.25);
-        level.sendParticles(halo, end.x, end.y, end.z, heavy ? 18 : 6, .35, .35, .35, 0.05);
-        if (heavy) level.sendParticles(ParticleTypes.EXPLOSION, end.x, end.y, end.z, 1, 0, 0, 0, 0);
+        fx(level, 0, color, start, end, heavy ? 1f : 0f);
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z, heavy ? 10 : 3, .25, .25, .25, 0.2);
     }
 
     /** Looping visuals while a shield, overdrive or hover is active. */
     static void ambient(ServerPlayer sp, State s, long now) {
         ServerLevel level = (ServerLevel) sp.level();
         RandomSource r = level.getRandom();
-        if (s.shieldEnd > now && now % 2 == 0) {
-            DustParticleOptions blue = dust(0x4A9BFF, 1.1f);
-            for (int i = 0; i < 6; i++) {
-                double a = r.nextDouble() * Math.PI * 2, y = r.nextDouble() * 1.9;
-                level.sendParticles(blue, sp.getX() + Math.cos(a) * 1.0, sp.getY() + y, sp.getZ() + Math.sin(a) * 1.0, 1, 0, 0, 0, 0);
-            }
-            if (now % 10 == 0) level.sendParticles(ParticleTypes.ELECTRIC_SPARK, sp.getX(), sp.getY() + 1, sp.getZ(), 4, .9, .8, .9, 0.05);
-        }
         if (s.overdriveEnd > now && now % 2 == 0) {
             level.sendParticles(dust(0xFF6A3D, 1.3f), sp.getX(), sp.getY() + 0.1, sp.getZ(), 4, .25, .1, .25, 0.02);
             level.sendParticles(ParticleTypes.FLAME, sp.getX(), sp.getY() + 0.9, sp.getZ(), 2, .35, .5, .35, 0.01);
@@ -392,20 +373,8 @@ public final class ServerLogic {
     }
 
     static void zap(ServerLevel level, Vec3 a, Vec3 b) {
-        Vec3 d = b.subtract(a);
-        double len = d.length();
-        if (len < 0.1) return;
-        Vec3 dir = d.normalize();
-        RandomSource r = level.getRandom();
-        DustParticleOptions blue = dust(0x7AD7FF, 1.4f);
-        DustParticleOptions white = dust(0xFFFFFF, 0.9f);
-        for (double t = 0; t < len; t += 0.35) {
-            Vec3 p = a.add(dir.scale(t)).add((r.nextDouble() - .5) * .35, (r.nextDouble() - .5) * .35, (r.nextDouble() - .5) * .35);
-            level.sendParticles(white, p.x, p.y, p.z, 1, 0, 0, 0, 0);
-            level.sendParticles(blue, p.x, p.y, p.z, 1, .05, .05, .05, 0);
-            if (r.nextInt(4) == 0) level.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 1, .1, .1, .1, 0.05);
-        }
-        level.sendParticles(ParticleTypes.FLASH, b.x, b.y, b.z, 1, 0, 0, 0, 0);
+        if (b.subtract(a).length() < 0.1) return;
+        fx(level, 1, 0x7AD7FF, a, b, 0f);
     }
 
     static void shockwave(ServerPlayer sp) {
@@ -419,11 +388,7 @@ public final class ServerLogic {
             le.setDeltaMovement(le.getDeltaMovement().add(push.x, 0.5, push.z));
             le.hurtMarked = true;
         }
-        for (int i = 0; i < 48; i++) {
-            double a = i / 48.0 * Math.PI * 2;
-            level.sendParticles(ParticleTypes.END_ROD, c.x + Math.cos(a) * 1.5, c.y + 0.3, c.z + Math.sin(a) * 1.5,
-                    0, Math.cos(a), 0.05, Math.sin(a), 0.8);
-        }
+        fx(level, 2, 0x4AD8FF, c, c, 6f);
         level.playSound(null, sp.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.8f, 1.4f);
     }
 
@@ -443,9 +408,9 @@ public final class ServerLogic {
             } else if (m.age > 4) {
                 m.vel = m.vel.add(0, -0.01, 0);
             }
+            Vec3 prevPos = m.pos;
             m.pos = m.pos.add(m.vel);
-            level.sendParticles(ParticleTypes.FLAME, m.pos.x, m.pos.y, m.pos.z, 2, 0.03, 0.03, 0.03, 0.01);
-            level.sendParticles(ParticleTypes.SMOKE, m.pos.x, m.pos.y, m.pos.z, 1, 0.02, 0.02, 0.02, 0.0);
+            fx(level, 4, 0xFF8A2A, prevPos, m.pos, 0f);
             boolean boom = m.age > 100;
             if (!boom) {
                 BlockPos bp = BlockPos.containing(m.pos);
@@ -477,8 +442,7 @@ public final class ServerLogic {
             if (owner != null) le.hurt(level.damageSources().playerAttack(owner), dmg);
             else le.hurt(level.damageSources().generic(), dmg);
         }
-        level.sendParticles(ParticleTypes.EXPLOSION, c.x, c.y, c.z, 2, 0.4, 0.4, 0.4, 0);
-        level.sendParticles(ParticleTypes.FLAME, c.x, c.y, c.z, 20, 0.6, 0.6, 0.6, 0.05);
+        fx(level, 3, 0xFF8A2A, c, c, 3.5f);
         level.playSound(null, BlockPos.containing(c), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 1.2f, 1.1f);
     }
 }
