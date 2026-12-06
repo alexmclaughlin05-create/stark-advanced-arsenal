@@ -51,7 +51,7 @@ public final class ClientFx {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Fx e = new Fx();
-        e.type = p.type();
+        e.type = p.kind();
         e.color = p.color();
         e.a = new Vec3(p.ax(), p.ay(), p.az());
         e.b = new Vec3(p.bx(), p.by(), p.bz());

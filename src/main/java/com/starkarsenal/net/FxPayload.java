@@ -6,13 +6,13 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-/** A visual effect for clients to draw. type: 0 beam, 1 lightning arc, 2 shockwave, 3 blast, 4 missile trail. */
-public record FxPayload(int type, int color, double ax, double ay, double az, double bx, double by, double bz, float f)
+/** A visual effect for clients to draw. kind: 0 beam, 1 lightning arc, 2 shockwave, 3 blast, 4 missile trail. */
+public record FxPayload(int kind, int color, double ax, double ay, double az, double bx, double by, double bz, float f)
         implements CustomPacketPayload {
     public static final Type<FxPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(StarkArsenal.MODID, "fx"));
     public static final StreamCodec<RegistryFriendlyByteBuf, FxPayload> CODEC = StreamCodec.of(
             (buf, p) -> {
-                buf.writeByte(p.type);
+                buf.writeByte(p.kind);
                 buf.writeInt(p.color);
                 buf.writeDouble(p.ax);
                 buf.writeDouble(p.ay);
