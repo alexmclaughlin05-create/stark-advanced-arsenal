@@ -141,8 +141,9 @@ public final class WheelScreen extends Screen {
                 return true;
             }
         }
+        // holding the wheel key sends repeat presses here; closing on them made the wheel flicker, so the
+        // release check in tick() is the only thing that closes it
         if (ClientEvents.WEAPON_WHEEL.matches(key, scan) || ClientEvents.ABILITY_WHEEL.matches(key, scan)) {
-            onClose();
             return true;
         }
         return super.keyPressed(key, scan, mods);
