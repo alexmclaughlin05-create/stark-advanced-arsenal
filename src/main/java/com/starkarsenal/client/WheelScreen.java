@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Eight-slot radial menu. Weapon wheel: Arsenal weapons on the four main directions,
@@ -91,24 +92,30 @@ public final class WheelScreen extends Screen {
         return bd <= limit ? best : -1;
     }
 
-    static String iconFor(String label) {
-        String l = label.toLowerCase(java.util.Locale.ROOT);
-        if (l.contains("missile") || l.contains("rocket")) return "missile";
-        if (l.contains("laser") || l.contains("beam") || l.contains("flame")) return "laser";
-        if (l.contains("photon")) return "photon";
-        if (l.contains("uni")) return "unibeam";
-        if (l.contains("repulsor") || l.contains("blast")) return "repulsor";
-        if (l.contains("shock") || l.contains("sonic") || l.contains("pulse")) return "shockwave";
+    static String iconFor(String n) {
+        String l = n.toLowerCase(Locale.ROOT);
+        if (l.contains("arc cannon") || l.contains("cannon")) return "laser";
+        if (l.contains("volley") || l.contains("missile") || l.contains("rocket")) return "missile";
+        if (l.contains("plasma")) return "radiation";
+        if (l.contains("shockwave") || l.contains("sonic")) return "shockwave";
         if (l.contains("shield")) return "shield";
+        if (l.contains("overdrive") || l.contains("overcharge")) return "overcharge";
         if (l.contains("dash")) return "dash";
-        if (l.contains("overdrive") || l.contains("boost")) return "boost";
-        if (l.contains("overcharge")) return "overcharge";
+        if (l.contains("hover")) return "gravity";
+        if (l.contains("repulsor")) return "repulsor";
+        if (l.contains("unibeam")) return "unibeam";
+        if (l.contains("photon")) return "photon";
+        if (l.contains("free hand")) return "free_hand";
+        if (l.contains("flame")) return "temperature";
         if (l.contains("stealth") || l.contains("cloak")) return "stealth";
-        if (l.contains("scan")) return "scanner";
-        if (l.contains("repair") || l.contains("heal")) return "repair";
+        if (l.contains("fly") || l.contains("flight") || l.contains("boost") || l.contains("thrust")) return "boost";
         if (l.contains("speed")) return "speed";
-        if (l.contains("fly") || l.contains("flight") || l.contains("jump")) return "boost";
-        return "optic";
+        if (l.contains("scan")) return "scanner";
+        if (l.contains("heal") || l.contains("repair")) return "repair";
+        if (l.contains("oxygen") || l.contains("breath")) return "oxygen";
+        if (l.contains("time") || l.contains("slow")) return "time";
+        if (l.contains("laser") || l.contains("beam")) return "laser";
+        return "jarvis";
     }
 
     private boolean current(int i) {
