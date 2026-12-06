@@ -134,15 +134,12 @@ public final class ServerLogic {
         long now = sp.level().getGameTime();
         switch (w) {
             case BEAM -> s.beam = a.phase() == 0 && Suit.canSpend(sp, 1f);
-            case REPULSOR -> {
+            case ARC_CANNON -> {
                 if (a.phase() != 0) return;
                 if (!ready(sp, s.wcd[w.ordinal()], now, w.cost)) return;
                 Suit.spend(sp, w.cost);
                 s.wcd[w.ordinal()] = now + w.cooldown;
-                Vec3 end = trace(sp, 64, 10f, false, true);
-                bolt(sp, end, 0x35E6FF, true);
-                sp.level().playSound(null, sp.blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.PLAYERS, 0.8f, 2.0f);
-                sp.level().playSound(null, sp.blockPosition(), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 1f, 1.6f);
+                arc(sp);
             }
             case SHOCKWAVE -> {
                 if (a.phase() != 0) return;
@@ -357,6 +354,58 @@ public final class ServerLogic {
             level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, sp.getX(), sp.getY() + 0.05, sp.getZ(), 3, .25, 0.0, .25, 0.01);
             level.sendParticles(dust(0x4AF0C8, 1.0f), sp.getX(), sp.getY() + 0.0, sp.getZ(), 2, .3, 0.0, .3, 0);
         }
+    }
+
+    /** Lightning that hits the first target in the crosshair, then jumps to up to three nearby enemies. */
+    static void arc(ServerPlayer sp) {
+        ServerLevel level = (ServerLevel) sp.level();
+        Vec3 from = sp.getEyePosition().add(0, -0.3, 0);
+        Vec3 first = trace(sp, 40, 0f, false, true);
+        LivingEntity hit = null;
+        double best = 1e9;
+        Vec3 look = sp.getLookAngle();
+        for (LivingEntity le : level.getEntitiesOfClass(LivingEntity.class, new AABB(from, first).inflate(1.2), e -> e != sp && e.isAlive())) {
+            if (le.getBoundingBox().inflate(0.4).contains(first) || le.getBoundingBox().getCenter().distanceTo(first) < 1.6) {
+                double d = le.distanceToSqr(from);
+                if (d < best) { best = d; hit = le; }
+            }
+        }
+        zap(level, from, first);
+        sp.level().playSound(null, sp.blockPosition(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS, 0.6f, 2f);
+        if (hit == null) return;
+        float[] dmg = {10f, 7f, 5f, 3f};
+        List<LivingEntity> done = new ArrayList<>();
+        LivingEntity cur = hit;
+        for (int i = 0; i < dmg.length && cur != null; i++) {
+            cur.hurt(level.damageSources().playerAttack(sp), dmg[i]);
+            done.add(cur);
+            LivingEntity next = null;
+            double nd = 49;
+            for (LivingEntity le : level.getEntitiesOfClass(LivingEntity.class, cur.getBoundingBox().inflate(7), e -> e != sp && e.isAlive())) {
+                if (done.contains(le)) continue;
+                double d = le.distanceToSqr(cur);
+                if (d < nd) { nd = d; next = le; }
+            }
+            if (next != null) zap(level, cur.getBoundingBox().getCenter(), next.getBoundingBox().getCenter());
+            cur = next;
+        }
+    }
+
+    static void zap(ServerLevel level, Vec3 a, Vec3 b) {
+        Vec3 d = b.subtract(a);
+        double len = d.length();
+        if (len < 0.1) return;
+        Vec3 dir = d.normalize();
+        RandomSource r = level.getRandom();
+        DustParticleOptions blue = dust(0x7AD7FF, 1.4f);
+        DustParticleOptions white = dust(0xFFFFFF, 0.9f);
+        for (double t = 0; t < len; t += 0.35) {
+            Vec3 p = a.add(dir.scale(t)).add((r.nextDouble() - .5) * .35, (r.nextDouble() - .5) * .35, (r.nextDouble() - .5) * .35);
+            level.sendParticles(white, p.x, p.y, p.z, 1, 0, 0, 0, 0);
+            level.sendParticles(blue, p.x, p.y, p.z, 1, .05, .05, .05, 0);
+            if (r.nextInt(4) == 0) level.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 1, .1, .1, .1, 0.05);
+        }
+        level.sendParticles(ParticleTypes.FLASH, b.x, b.y, b.z, 1, 0, 0, 0, 0);
     }
 
     static void shockwave(ServerPlayer sp) {

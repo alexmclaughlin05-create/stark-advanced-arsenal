@@ -7,7 +7,7 @@ public final class ClientState {
     public static boolean hover;
     public static int shield, overdrive;
     public static final int[] wcd = new int[4], acd = new int[4];
-    public static final int[] wcdMax = {20, 160, 10, 100}, acdMax = {400, 600, 60, 20};
+    public static final int[] wcdMax = {30, 160, 10, 100}, acdMax = {400, 600, 60, 20};
     /** Entity ids locked by the Lock-On Volley while the fire key is held. */
     public static final java.util.LinkedHashSet<Integer> locked = new java.util.LinkedHashSet<>();
     public static boolean locking;

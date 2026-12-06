@@ -1,7 +1,7 @@
 package com.starkarsenal;
 
 public enum Weapon {
-    REPULSOR("Repulsor Burst", 0x35E6FF, 20, 2f),
+    ARC_CANNON("Arc Cannon", 0x7AD7FF, 30, 3f),
     VOLLEY("Lock-On Volley", 0xFF6A3D, 160, 3f),
     BEAM("Plasma Beam", 0xFF3DDB, 10, 0f),
     SHOCKWAVE("Shockwave Pulse", 0xFFD24A, 100, 6f);
