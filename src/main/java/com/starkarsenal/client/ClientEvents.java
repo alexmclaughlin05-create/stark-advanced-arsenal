@@ -27,13 +27,13 @@ import java.util.List;
 public final class ClientEvents {
     static final String CATEGORY = "key.categories.starkarsenal";
     public static final KeyMapping WEAPON_WHEEL = new KeyMapping("key.starkarsenal.weapon_wheel",
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, CATEGORY);
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, CATEGORY);
     public static final KeyMapping ABILITY_WHEEL = new KeyMapping("key.starkarsenal.ability_wheel",
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, CATEGORY);
     public static final KeyMapping FIRE = new KeyMapping("key.starkarsenal.fire",
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, CATEGORY);
     public static final KeyMapping ABILITY = new KeyMapping("key.starkarsenal.ability",
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, CATEGORY);
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, CATEGORY);
 
     private ClientEvents() {
     }

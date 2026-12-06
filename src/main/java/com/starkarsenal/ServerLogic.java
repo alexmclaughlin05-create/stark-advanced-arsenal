@@ -3,6 +3,8 @@ package com.starkarsenal;
 import com.starkarsenal.net.ActionPayload;
 import com.starkarsenal.net.StatePayload;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -133,15 +135,18 @@ public final class ServerLogic {
         switch (w) {
             case BEAM -> s.beam = a.phase() == 0 && Suit.canSpend(sp, 1f);
             case REPULSOR -> {
-                if (a.phase() != 0 || now < s.wcd[w.ordinal()] || !Suit.canSpend(sp, w.cost)) return;
+                if (a.phase() != 0) return;
+                if (!ready(sp, s.wcd[w.ordinal()], now, w.cost)) return;
                 Suit.spend(sp, w.cost);
                 s.wcd[w.ordinal()] = now + w.cooldown;
                 Vec3 end = trace(sp, 64, 10f, false, true);
-                bolt(sp, end, 0x35E6FF);
+                bolt(sp, end, 0x35E6FF, true);
+                sp.level().playSound(null, sp.blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.PLAYERS, 0.8f, 2.0f);
                 sp.level().playSound(null, sp.blockPosition(), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 1f, 1.6f);
             }
             case SHOCKWAVE -> {
-                if (a.phase() != 0 || now < s.wcd[w.ordinal()] || !Suit.canSpend(sp, w.cost)) return;
+                if (a.phase() != 0) return;
+                if (!ready(sp, s.wcd[w.ordinal()], now, w.cost)) return;
                 Suit.spend(sp, w.cost);
                 s.wcd[w.ordinal()] = now + w.cooldown;
                 shockwave(sp);
@@ -168,6 +173,16 @@ public final class ServerLogic {
                 level.playSound(null, sp.blockPosition(), SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 1.2f, 0.8f);
             }
         }
+    }
+
+    /** Checks cooldown and suit energy; tells the player on the action bar when it fails. */
+    static boolean ready(ServerPlayer sp, long cdEnd, long now, float cost) {
+        if (now < cdEnd) return false; // cooldown is already visible on the HUD
+        if (!Suit.canSpend(sp, cost)) {
+            sp.displayClientMessage(Component.literal("Suit energy too low"), true);
+            return false;
+        }
+        return true;
     }
 
     static void useAbility(ServerPlayer sp, State s) {
@@ -232,7 +247,7 @@ public final class ServerLogic {
             } else if (now % 2 == 0) {
                 Suit.spend(sp, 0.5f);
                 Vec3 end = trace(sp, 40, 3f, true, false);
-                bolt(sp, end, 0xFF3DDB);
+                bolt(sp, end, 0xFF3DDB, false);
             }
         }
         if (s.hover) {
@@ -243,6 +258,7 @@ public final class ServerLogic {
                 sp.fallDistance = 0;
             }
         }
+        ambient(sp, s, now);
         if (now % 5 == 0) sync(sp, s);
     }
 
@@ -285,21 +301,62 @@ public final class ServerLogic {
         return end;
     }
 
-    static void bolt(ServerPlayer sp, Vec3 end, int color) {
+    static DustParticleOptions dust(int color, float size) {
+        return new DustParticleOptions(
+                new org.joml.Vector3f(((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f, (color & 255) / 255f), size);
+    }
+
+    /** A thick glowing bolt: bright white core, coloured halo, muzzle flash and an impact burst. */
+    static void bolt(ServerPlayer sp, Vec3 end, int color, boolean heavy) {
         ServerLevel level = (ServerLevel) sp.level();
-        Vec3 start = sp.getEyePosition().add(0, -0.25, 0);
+        Vec3 look = sp.getLookAngle();
+        Vec3 right = look.cross(new Vec3(0, 1, 0)).normalize();
+        Vec3 start = sp.getEyePosition().add(0, -0.35, 0).add(right.scale(0.35)).add(look.scale(0.6));
         Vec3 d = end.subtract(start);
         double len = d.length();
         if (len < 0.1) return;
-        Vec3 step = d.normalize().scale(0.8);
-        DustParticleOptions dust = new DustParticleOptions(
-                new org.joml.Vector3f(((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f, (color & 255) / 255f), 1.2f);
-        Vec3 p = start;
-        for (double t = 0; t < len; t += 0.8) {
-            level.sendParticles(dust, p.x, p.y, p.z, 1, 0, 0, 0, 0);
-            p = p.add(step);
+        Vec3 dir = d.normalize();
+        double gap = heavy ? 0.3 : 0.55;
+        DustParticleOptions halo = dust(color, heavy ? 2.0f : 1.3f);
+        DustParticleOptions core = dust(0xFFFFFF, heavy ? 1.2f : 0.8f);
+        RandomSource r = level.getRandom();
+        for (double t = 0; t < len; t += gap) {
+            Vec3 p = start.add(dir.scale(t));
+            level.sendParticles(core, p.x, p.y, p.z, 1, 0, 0, 0, 0);
+            level.sendParticles(halo, p.x + (r.nextDouble() - .5) * .12, p.y + (r.nextDouble() - .5) * .12,
+                    p.z + (r.nextDouble() - .5) * .12, 1, 0, 0, 0, 0);
+            if (heavy && r.nextInt(5) == 0) level.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 1, .15, .15, .15, 0.02);
         }
+        // muzzle flash
+        level.sendParticles(ParticleTypes.FLASH, start.x, start.y, start.z, 1, 0, 0, 0, 0);
+        level.sendParticles(halo, start.x, start.y, start.z, 10, .15, .15, .15, 0.02);
+        // impact burst
         level.sendParticles(ParticleTypes.FLASH, end.x, end.y, end.z, 1, 0, 0, 0, 0);
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z, heavy ? 22 : 8, .3, .3, .3, 0.25);
+        level.sendParticles(halo, end.x, end.y, end.z, heavy ? 18 : 6, .35, .35, .35, 0.05);
+        if (heavy) level.sendParticles(ParticleTypes.EXPLOSION, end.x, end.y, end.z, 1, 0, 0, 0, 0);
+    }
+
+    /** Looping visuals while a shield, overdrive or hover is active. */
+    static void ambient(ServerPlayer sp, State s, long now) {
+        ServerLevel level = (ServerLevel) sp.level();
+        RandomSource r = level.getRandom();
+        if (s.shieldEnd > now && now % 2 == 0) {
+            DustParticleOptions blue = dust(0x4A9BFF, 1.1f);
+            for (int i = 0; i < 6; i++) {
+                double a = r.nextDouble() * Math.PI * 2, y = r.nextDouble() * 1.9;
+                level.sendParticles(blue, sp.getX() + Math.cos(a) * 1.0, sp.getY() + y, sp.getZ() + Math.sin(a) * 1.0, 1, 0, 0, 0, 0);
+            }
+            if (now % 10 == 0) level.sendParticles(ParticleTypes.ELECTRIC_SPARK, sp.getX(), sp.getY() + 1, sp.getZ(), 4, .9, .8, .9, 0.05);
+        }
+        if (s.overdriveEnd > now && now % 2 == 0) {
+            level.sendParticles(dust(0xFF6A3D, 1.3f), sp.getX(), sp.getY() + 0.1, sp.getZ(), 4, .25, .1, .25, 0.02);
+            level.sendParticles(ParticleTypes.FLAME, sp.getX(), sp.getY() + 0.9, sp.getZ(), 2, .35, .5, .35, 0.01);
+        }
+        if (s.hover && now % 2 == 0) {
+            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, sp.getX(), sp.getY() + 0.05, sp.getZ(), 3, .25, 0.0, .25, 0.01);
+            level.sendParticles(dust(0x4AF0C8, 1.0f), sp.getX(), sp.getY() + 0.0, sp.getZ(), 2, .3, 0.0, .3, 0);
+        }
     }
 
     static void shockwave(ServerPlayer sp) {

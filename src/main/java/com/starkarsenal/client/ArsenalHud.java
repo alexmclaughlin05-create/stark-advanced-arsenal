@@ -33,6 +33,10 @@ public final class ArsenalHud {
     static void draw(GuiGraphics g, Minecraft mc) {
         int w = g.guiWidth(), h = g.guiHeight();
         var f = mc.font;
+        long ms = net.minecraft.Util.getMillis();
+        float pulse = 0.6f + 0.4f * (float) Math.sin(ms * 0.006);
+        if (ClientState.shield > 0) edgeGlow(g, w, h, 0x4A9BFF, (int) (70 * pulse));
+        if (ClientState.overdrive > 0) edgeGlow(g, w, h, 0xFF6A3D, (int) (60 * pulse));
         int x = w - 150, y = h - 78;
         g.fill(x - 6, y - 6, w - 6, h - 30, 0x99001018);
         g.renderOutline(x - 6, y - 6, 144, h - 30 - (y - 6), 0xAA35E6FF);
@@ -40,7 +44,7 @@ public final class ArsenalHud {
         Weapon wp = Weapon.of(ClientState.weapon);
         Ability ab = Ability.of(ClientState.ability);
         row(g, f, x, y, "[R] " + wp.label, wp.color, ClientState.wcd[wp.ordinal()], ClientState.wcdMax[wp.ordinal()]);
-        row(g, f, x, y + 28, "[C] " + ab.label, ab.color, ClientState.acd[ab.ordinal()], ClientState.acdMax[ab.ordinal()]);
+        row(g, f, x, y + 28, "[Y] " + ab.label, ab.color, ClientState.acd[ab.ordinal()], ClientState.acdMax[ab.ordinal()]);
 
         int sx = x;
         if (ClientState.shield > 0) {
@@ -64,6 +68,13 @@ public final class ArsenalHud {
                 if (e != null) g.drawCenteredString(f, e.getName().getString(), cx, h / 2 + 34 + 10 * i++, rgb(0xFF8080));
             }
         }
+    }
+
+    static void edgeGlow(GuiGraphics g, int w, int h, int c, int a) {
+        int top = (a << 24) | c;
+        int none = c;
+        g.fillGradient(0, 0, w, 36, top, none);
+        g.fillGradient(0, h - 36, w, h, none, top);
     }
 
     static void row(GuiGraphics g, net.minecraft.client.gui.Font f, int x, int y, String label, int color, int cd, int max) {
