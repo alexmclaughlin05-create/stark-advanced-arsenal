@@ -59,21 +59,56 @@ public final class WheelScreen extends Screen {
         }
     }
 
-    private int px(int i) {
-        double a = Math.toRadians(i * 360.0 / items.size() - 90.0);
-        return (int) Math.round(Math.cos(a) * (items.size() > 6 ? 170 : 140));
+    /** Up to eight slots use the pack's 45 degree wedges (four slots sit on the cross); more slots use drawn wedges. */
+    private boolean textured() {
+        return items.size() <= 8;
     }
 
-    private int py(int i) {
-        double a = Math.toRadians(i * 360.0 / items.size() - 90.0);
-        return (int) Math.round(Math.sin(a) * (items.size() > 6 ? 100 : 84));
+    private double step() {
+        return textured() ? 45.0 : 360.0 / items.size();
+    }
+
+    /** Angle of slot i in degrees, 0 = up, clockwise. */
+    private double ang(int i) {
+        if (!textured()) return i * step();
+        return (items.size() == 4 ? i * 2 : i) * 45.0;
     }
 
     private int hover(double mx, double my) {
         double dx = mx - width / 2.0, dy = my - height / 2.0;
         if (Math.sqrt(dx * dx + dy * dy) < 40 || items.isEmpty()) return -1;
-        double ang = Math.toDegrees(Math.atan2(dx, -dy));   // 0 = up, clockwise
-        return (int) Math.round(((ang % 360) + 360) % 360 / (360.0 / items.size())) % items.size();
+        double a = Math.toDegrees(Math.atan2(dx, -dy));
+        double limit = items.size() == 4 ? 45.0 : step() / 2.0;
+        int best = -1;
+        double bd = 1e9;
+        for (int i = 0; i < items.size(); i++) {
+            double d = Math.abs(((a - ang(i)) % 360 + 540) % 360 - 180);
+            if (d < bd) {
+                bd = d;
+                best = i;
+            }
+        }
+        return bd <= limit ? best : -1;
+    }
+
+    static String iconFor(String label) {
+        String l = label.toLowerCase(java.util.Locale.ROOT);
+        if (l.contains("missile") || l.contains("rocket")) return "missile";
+        if (l.contains("laser") || l.contains("beam") || l.contains("flame")) return "laser";
+        if (l.contains("photon")) return "photon";
+        if (l.contains("uni")) return "unibeam";
+        if (l.contains("repulsor") || l.contains("blast")) return "repulsor";
+        if (l.contains("shock") || l.contains("sonic") || l.contains("pulse")) return "shockwave";
+        if (l.contains("shield")) return "shield";
+        if (l.contains("dash")) return "dash";
+        if (l.contains("overdrive") || l.contains("boost")) return "boost";
+        if (l.contains("overcharge")) return "overcharge";
+        if (l.contains("stealth") || l.contains("cloak")) return "stealth";
+        if (l.contains("scan")) return "scanner";
+        if (l.contains("repair") || l.contains("heal")) return "repair";
+        if (l.contains("speed")) return "speed";
+        if (l.contains("fly") || l.contains("flight") || l.contains("jump")) return "boost";
+        return "optic";
     }
 
     private boolean current(int i) {
@@ -108,48 +143,61 @@ public final class WheelScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
         g.fill(0, 0, width, height, 0x55000810);
+        long now = System.currentTimeMillis();
         int cx = width / 2, cy = height / 2;
         int n = items.size();
         int hv = hover(mx, my);
         lastHover = hv;
-        float r0 = 70f, r1 = 124f;
+        float sc = Math.min(1.25f, Math.max(0.7f, Math.min(width / 960f, height / 540f)));
+        float canvas = 280f * sc;
+        float r0 = 56f * sc, r1 = 131f * sc;
         float half = (float) Math.PI / n - 0.03f;
-        int cyan = 0x35E6FF;
-        HudGfx.begin(g);
-        HudGfx.arc(cx, cy, r0 - 10, 0f, (float) (Math.PI * 2), 1.0f, a(cyan, 90), a(cyan, 90));
-        HudGfx.arc(cx, cy, r1 + 10, 0f, (float) (Math.PI * 2), 1.0f, a(cyan, 60), a(cyan, 60));
-        for (int i = 0; i < n; i++) {
-            Item it = items.get(i);
-            float th = (float) (i * Math.PI * 2 / n - Math.PI / 2);
-            boolean sel = i == hv, cur = current(i);
-            int col = it.color();
-            HudGfx.sector(cx, cy, r0, r1, th - half, th + half, a(col, sel ? 170 : 44), a(col, sel ? 90 : 14));
-            int edge = a(sel ? 0xFFFFFF : col, sel ? 255 : 150);
-            HudGfx.arc(cx, cy, r1, th - half, th + half, sel ? 2.0f : 1.2f, edge, edge);
-            HudGfx.arc(cx, cy, r0, th - half, th + half, 1.0f, a(col, sel ? 230 : 100), a(col, sel ? 230 : 100));
-            float ax = (float) Math.cos(th - half), ay = (float) Math.sin(th - half);
-            HudGfx.line(cx + ax * r0, cy + ay * r0, cx + ax * r1, cy + ay * r1, 1.0f, a(col, 110));
-            ax = (float) Math.cos(th + half);
-            ay = (float) Math.sin(th + half);
-            HudGfx.line(cx + ax * r0, cy + ay * r0, cx + ax * r1, cy + ay * r1, 1.0f, a(col, 110));
-            if (cur) {
-                float tx = cx + (float) Math.cos(th) * (r1 + 10);
-                float ty = cy + (float) Math.sin(th) * (r1 + 10);
-                HudGfx.line(tx - 3, ty, tx + 3, ty, 2.0f, a(0xFFFFFF, 255));
+        int cyan = 0x48DFFF;
+        boolean tx = textured();
+        if (!tx) {
+            HudGfx.begin(g);
+            for (int i = 0; i < n; i++) {
+                Item it = items.get(i);
+                float th = (float) Math.toRadians(ang(i) - 90.0);
+                boolean sel = i == hv;
+                int col = it.color();
+                HudGfx.sector(cx, cy, r0, r1, th - half, th + half, a(col, sel ? 170 : 44), a(col, sel ? 90 : 14));
+                int edge = a(sel ? 0xFFFFFF : col, sel ? 255 : 150);
+                HudGfx.arc(cx, cy, r1, th - half, th + half, sel ? 2.0f : 1.2f, edge, edge);
+                HudGfx.arc(cx, cy, r0, th - half, th + half, 1.0f, a(col, sel ? 230 : 100), a(col, sel ? 230 : 100));
+            }
+            HudGfx.end();
+        } else {
+            for (int i = 0; i < n; i++) {
+                Item it = items.get(i);
+                boolean sel = i == hv;
+                float rot = (float) ang(i);
+                HudTex.drawRot(g, "weapon_wheel_slot", cx, cy, canvas, canvas, rot, it.color(), sel ? 0.35f : 0.8f);
+                if (sel) HudTex.drawRot(g, "weapon_wheel_selected", cx, cy, canvas, canvas, rot, 0xFFFFFF, 1f);
             }
         }
-        HudGfx.end();
+        // hub, with a slowly turning ring
+        HudTex.drawRot(g, "weapon_wheel_hub", cx, cy, canvas, canvas, (now % 40000L) / 40000f * 360f, cyan, 0.9f);
         for (int i = 0; i < n; i++) {
             Item it = items.get(i);
-            float th = (float) (i * Math.PI * 2 / n - Math.PI / 2);
-            boolean sel = i == hv;
+            float th = (float) Math.toRadians(ang(i) - 90.0);
+            boolean sel = i == hv, cur = current(i);
             int col = 0xFF000000 | it.color();
+            float mid = (r0 + r1) / 2f + 2f;
+            float ix = cx + (float) Math.cos(th) * mid, iy = cy + (float) Math.sin(th) * mid;
+            float is = 26f * sc;
+            HudTex.draw(g, "icon_" + iconFor(it.label()), ix - is / 2f, iy - is / 2f - 3f, is, is,
+                    sel ? 0xFFFFFF : it.color(), sel ? 1f : 0.9f);
             if (i < 9) {
-                WheelFont.center(g, font, String.valueOf(i + 1), cx + Math.round((float) Math.cos(th) * (r0 + r1) / 2),
-                        cy + Math.round((float) Math.sin(th) * (r0 + r1) / 2) - 4, sel ? 0xFFFFFFFF : col, true);
+                WheelFont.center(g, font, String.valueOf(i + 1), Math.round(ix), Math.round(iy + is / 2f - 2f),
+                        sel ? 0xFFFFFFFF : col, true);
             }
-            int lx = cx + Math.round((float) Math.cos(th) * (r1 + 22));
-            int ly = cy + Math.round((float) Math.sin(th) * (r1 + 22)) - 5;
+            if (cur) {
+                float tx2 = cx + (float) Math.cos(th) * (r1 + 9f * sc), ty2 = cy + (float) Math.sin(th) * (r1 + 9f * sc);
+                HudTex.draw(g, "icon_check", tx2 - 6f, ty2 - 6f, 12f, 12f, 0xFFFFFF, 1f);
+            }
+            int lx = cx + Math.round((float) Math.cos(th) * (r1 + 24 * sc));
+            int ly = cy + Math.round((float) Math.sin(th) * (r1 + 24 * sc)) - 5;
             String lab = (it.type() == 1 ? "Marvel " : "") + it.label();
             int cos100 = Math.round((float) Math.cos(th) * 100);
             int tc = sel ? 0xFFFFFFFF : col;
@@ -158,11 +206,11 @@ public final class WheelScreen extends Screen {
             else WheelFont.center(g, font, lab, lx, ly + (Math.sin(th) < 0 ? -4 : 6), tc, sel);
         }
         // centre read-out
-        WheelFont.center(g, font, title.getString().toUpperCase(), cx, cy - 12, 0xFF35E6FF, true);
+        WheelFont.center(g, font, title.getString().toUpperCase(), cx, cy - 12, 0xFF48DFFF, true);
         String sub = hv >= 0 ? items.get(hv).label() : "release to close";
         WheelFont.center(g, font, sub, cx, cy + 2, 0xFFFFFFFF, false);
         if (!abilities) {
-            WheelFont.center(g, font, "Arsenal  |  Marvel suit  |  Suit abilities", cx, cy + (int) r1 + 44, 0xFF8899AA, false);
+            WheelFont.center(g, font, "Arsenal  |  Marvel suit  |  Suit abilities", cx, cy + (int) (r1 + 48 * sc), 0xFF8899AA, false);
         }
     }
 
